@@ -217,10 +217,6 @@ static t_symbol* global_gensym(const char* s)
 // ag: Renamed to pdlua_datadir since we also need this in vanilla when
 // setting up Lua's package.path.
 static char pdlua_datadir[PATH_MAX+1];
-#ifdef PLUGDATA
-// Hook to inform plugdata which class names are lua objects
-static void(*plugdata_register_class)(const char*);
-#endif
 static char pdlua_cwd[MAXPDSTRING];
 
 /** State for the Lua file reader. */
@@ -368,7 +364,7 @@ static int pdlua_loader_legacy (t_canvas *canvas, char *name, char *path);
 __declspec(dllexport)
 #endif
 #ifdef PLUGDATA
-void pdlua_setup(const char *datadir, char *versbuf, int versbuf_length, void(*register_class_callback)(const char*));
+void pdlua_setup(const char *datadir, char *versbuf, int versbuf_length);
 #else
 void pdlua_setup (void);
 #endif
@@ -901,6 +897,21 @@ static void pdlua_free( t_pdlua *o /**< The object to destruct. */)
 
     return;
 }
+
+#ifdef PLUGDATA
+// plugdata helper to check if an object is a lua object
+int pdlua_is_lua_object(t_pd *x)
+{
+    if (x && (*x)->c_freemethod == (t_method)pdlua_free)
+        return 1;
+#ifndef LUA_USE_JIT
+    int pdluajit_is_lua_object(t_pd *x);
+    return pdluajit_is_lua_object(x);
+#else
+    return 0;
+#endif
+}
+#endif
 
 static void pdlua_vis(t_gobj *z, t_glist *glist, int vis){
     t_pdlua* x = (t_pdlua *)z;
@@ -1622,12 +1633,6 @@ static int pdlua_class_new(lua_State *L)
         class_sethelpsymbol(c_gfx, gensym((char *) name));
     }
 #pragma GCC diagnostic pop
-    // Let plugdata know this class is a lua object
-#ifdef PLUGDATA
-    plugdata_register_class(name);
-    plugdata_register_class(name_gfx);
-#endif
-
     if (c) {
         /* a class with a "menu-open" method will have the "Open" item highlighted in the right-click menu */
         class_addmethod(c, (t_method)pdlua_menu_open, gensym("menu-open"), A_NULL);/* (mrpeach 20111025) */
@@ -3511,7 +3516,7 @@ void pdlua_instance_setup()
 __declspec(dllexport)
 #endif
 #ifdef PLUGDATA
-void pdlua_setup(const char *datadir, char *versbuf, int versbuf_length, void(*register_class_callback)(const char*))
+void pdlua_setup(const char *datadir, char *versbuf, int versbuf_length)
 #else
 void pdlua_setup(void)
 #endif
@@ -3563,8 +3568,6 @@ void pdlua_setup(void)
 #endif
 
 #ifdef PLUGDATA
-    plugdata_register_class = register_class_callback;
-
 #if LUA_USE_JIT
     snprintf(versbuf, versbuf_length-1, " (luajit %d.%d)", lvm, lvl);
 #else
@@ -3669,8 +3672,8 @@ void pdlua_setup(void)
 
 #ifndef LUA_USE_JIT
 #ifdef PLUGDATA
-    void pdluajit_setup(const char *datadir, char *versbuf, int versbuf_length, void(*register_class_callback)(const char*));
-    pdluajit_setup(datadir, versbuf + strlen(versbuf), versbuf_length - strlen(versbuf), register_class_callback);
+    void pdluajit_setup(const char *datadir, char *versbuf, int versbuf_length);
+    pdluajit_setup(datadir, versbuf + strlen(versbuf), versbuf_length - strlen(versbuf));
 #else
     void pdluajit_setup();
     pdluajit_setup();
