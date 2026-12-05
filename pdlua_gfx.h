@@ -1973,7 +1973,7 @@ static int quad_to(lua_State *L) {
     t_float dx = x3 - x1;
     t_float dy = y3 - y1;
     t_float distance = (t_float)sqrt((double)dx * (double)dx + (double)dy * (double)dy);
-    t_float resolution = MAX((t_float)10.0, distance);
+    t_float resolution = MAX((t_float)10.0, distance > 4096 ? 4096 : distance);
 
     // Get the last point
     t_float t = 0.0;
@@ -2005,7 +2005,7 @@ static int cubic_to(lua_State *L) {
     t_float dx = x3 - x1;
     t_float dy = y3 - y1;
     t_float distance = (t_float)sqrt((double)dx * (double)dx + (double)dy * (double)dy);
-    t_float resolution = MAX((t_float)10.0, distance);
+    t_float resolution = MAX((t_float)10.0, distance > 4096 ? 4096 : distance);
 
     // Get the last point
     t_float t = 0.0;
