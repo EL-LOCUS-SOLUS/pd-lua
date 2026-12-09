@@ -63,3 +63,6 @@ else
 endif
 
 pdlua.$(extension): $(luajit_lib)
+
+# both backends #include pdlua.c, which pd-lib-builder's header scan skips
+$(patsubst %.c,%.$(object.extension),$(lua_src) $(luajit_src)): pdlua.c $(wildcard pdlua*.h)
