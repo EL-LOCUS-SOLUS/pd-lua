@@ -913,8 +913,20 @@ int pdlua_is_lua_object(t_pd *x)
 }
 #endif
 
+static void pdlua_selectdispatch(t_pdlua *o)
+{
+    lua_getglobal(__L(), "pd");
+    lua_getfield(__L(), -1, "_selectdispatch");
+    lua_pushlightuserdata(__L(), o);
+    if (lua_pcall(__L(), 1, 0, 0)) mylua_error(__L(), o, "select dispatcher");
+    lua_pop(__L(), 1);
+}
+
 static void pdlua_vis(t_gobj *z, t_glist *glist, int vis){
     t_pdlua* x = (t_pdlua *)z;
+#ifndef PLUGDATA
+    pdlua_selectdispatch(x);
+#endif
     // If there's no gui, use default text vis behavior
     if(!x->has_gui)
     {
@@ -1067,6 +1079,7 @@ static void pdlua_displace_wtag(t_gobj *z, t_glist *glist, int dx, int dy){
 static void pdlua_select(t_gobj *z, t_glist *glist, int state)
 {
     t_pdlua *x = (t_pdlua *)z;
+    pdlua_selectdispatch(x);
     t_pdlua_gfx *gfx = &x->gfx;
     t_canvas *cnv = glist_getcanvas(glist);
 
@@ -1086,12 +1099,21 @@ static void pdlua_select(t_gobj *z, t_glist *glist, int state)
 static void pdlua_select(t_gobj *z, t_glist *glist, int state)
 {
     t_pdlua *x = (t_pdlua *)z;
+    pdlua_selectdispatch(x);
     if(x->has_gui) {
         x->gfx.is_selected = state;
         pdlua_gfx_repaint(x, 0);
     } else {
         text_widgetbehavior.w_selectfn(z, glist, state);
     }
+}
+#else
+// plugdata reports its own selection, Pd's selection list only holds objects during edits
+static void pdlua_select(void *z, int state)
+{
+    t_pdlua *x = (t_pdlua *)z;
+    x->gfx.is_selected = state;
+    pdlua_selectdispatch(x);
 }
 #endif
 
@@ -1715,6 +1737,7 @@ static int pdlua_object_new(lua_State *L)
                 // NULL until plugdata overrides them with something useful
                 o->gfx.plugdata_draw_callback = NULL;
                 o->gfx.pdlua_gfx_repaint = pdlua_gfx_repaint;
+                o->gfx.pdlua_gfx_select = pdlua_select;
                 o->gfx.pdlua_gfx_mouse_down = pdlua_gfx_mouse_down;
                 o->gfx.pdlua_gfx_mouse_up = pdlua_gfx_mouse_up;
                 o->gfx.pdlua_gfx_mouse_drag = pdlua_gfx_mouse_drag;
@@ -3010,22 +3033,7 @@ static int pdlua_dofile(lua_State *L)
     return lua_gettop(L) - n;
 }
 
-static int pdlua_canvas_realizedollar(lua_State *L)
-{
-    if (lua_islightuserdata(L, 1) && lua_isstring(L, 2))
-    {
-        t_pdlua *o = lua_touserdata(L, 1);
-        if (o && o->canvas)
-        {
-            const char *sym_name = lua_tostring(L, 2);
-            t_symbol *s = gensym(sym_name);
-            t_symbol *result = canvas_realizedollar(o->canvas, s);
-            lua_pushstring(L, result->s_name);
-            return 1;
-        }
-    }
-    return 0;
-}
+#include "pdlua_canvas.h"
 
 static int pdlua_setpropertiesfn(lua_State *L)
 {
@@ -3197,9 +3205,7 @@ static void pdlua_init(lua_State *L)
     lua_pushstring(L, "_set_args");
     lua_pushcfunction(L, pdlua_set_arguments);
     lua_settable(L, -3);
-    lua_pushstring(L, "_canvas_realizedollar");
-    lua_pushcfunction(L, pdlua_canvas_realizedollar);
-    lua_settable(L, -3);
+    pdlua_canvas_init(L);
     lua_pushstring(L, "_signal_setmultiout");
     lua_pushcfunction(L, pdlua_signal_setmultiout);
     lua_settable(L, -3);
@@ -3579,6 +3585,10 @@ void pdlua_setup(void)
 
 // multichannel handling copied from https://github.com/Spacechild1/vstplugin/blob/3f0ed8a800ea238bf204a2ead940b2d1324ac909/pd/src/vstplugin~.cpp#L4122-L4136
 #ifdef PLUGDATA
+    extern int canvas_getswitchedon(t_canvas *);
+    canvas_sr_fn = canvas_getsr;
+    canvas_length_fn = canvas_getsignallength;
+    canvas_switch_fn = canvas_getswitchedon;
     g_signal_setmultiout = &signal_setmultiout;
 #else
 #ifdef _WIN32
@@ -3588,14 +3598,17 @@ void pdlua_setup(void)
     if (GetModuleHandleEx(
             GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
             (LPCSTR)&pd_typedmess, &module)) {
-        g_signal_setmultiout = (t_signal_setmultiout)(void *)GetProcAddress(
-            module, "signal_setmultiout");
-    }
+#define PDLUA_LOOKUP(name) (void *)GetProcAddress(module, name)
 #else
-    // search recursively, starting from the main program
-    g_signal_setmultiout = (t_signal_setmultiout)dlsym(
-        dlopen(NULL, RTLD_NOW), "signal_setmultiout");
+    {
+#define PDLUA_LOOKUP(name) dlsym(RTLD_DEFAULT, name)
 #endif
+        g_signal_setmultiout = (t_signal_setmultiout)PDLUA_LOOKUP("signal_setmultiout");
+        canvas_sr_fn = (t_float (*)(t_canvas *))PDLUA_LOOKUP("canvas_getsr");
+        canvas_length_fn = (int (*)(t_canvas *))PDLUA_LOOKUP("canvas_getsignallength");
+        canvas_switch_fn = (int (*)(t_canvas *))PDLUA_LOOKUP("canvas_getswitchedon");
+#undef PDLUA_LOOKUP
+    }
 #endif
     pdlua_proxyinlet_setup();
     PDLUA_DEBUG("pdlua pdlua_proxyinlet_setup done", 0);

@@ -183,6 +183,14 @@ pd._clockdispatch = function (c)
   end
 end
 
+-- selection dispatcher, kicks the object's canvas:watch() clocks for is_selected
+pd._selectdispatch = function (object)
+  local obj = pd._objects[object]
+  for _, clock in pairs(obj and obj._clocks or {}) do
+    if clock._on_select then clock:delay(0) end
+  end
+end
+
 --whoami method dispatcher
 pd._whoami = function (object)
   if nil ~= pd._objects[object] then
@@ -356,6 +364,60 @@ function pd.Receive:dispatch(sel, atoms)
   self._target[self._method](self._target, sel, atoms)
 end
 
+-- canvases
+local Canvas = pd.Canvas
+
+function Canvas:receive(object, method)
+  local receive = pd.Receive:new():register(object, pd._canvaschannel(self), method)
+  -- holding the canvas keeps its receive symbol from being reused by a new canvas
+  if receive then receive._canvas = self end
+  return receive
+end
+
+-- getters canvas:watch() accepts, false for those whose value never changes
+local watchable = {
+  [Canvas.is_edit_mode] = true, [Canvas.is_selected] = true, [Canvas.is_dsp_on] = true,
+  [Canvas.sample_rate] = true, [Canvas.signal_length] = true, [Canvas.overlap] = true,
+  [Canvas.font_size] = true, [Canvas.name] = true, [Canvas.directory] = true, [Canvas.args] = true,
+  [Canvas.is_abstraction] = false, [Canvas.parent] = false, [Canvas.document] = false,
+}
+
+local function differs(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a ~= b end
+  if #a ~= #b then return true end
+  for i = 1, #a do
+    if a[i] ~= b[i] then return true end
+  end
+  return false
+end
+
+function Canvas:watch(object, getter, method)
+  if watchable[getter] == false then
+    pd.post("pdlua: canvas:watch: this value cannot change")
+    return nil
+  end
+  assert(watchable[getter], "canvas:watch: expected a pd.Canvas getter")
+  assert(type(object[method]) == "function", "canvas:watch: no method " .. tostring(method))
+  local subject = getter == Canvas.is_selected and object or nil
+  local value = getter(self, subject)
+  -- selection changes arrive through pd._selectdispatch: from Pd for GUI objects, from plugdata for all
+  local on_select = subject and (type(object.paint) == "function" or pd.flavor() == "plugdata")
+  local watch
+  object._clocks = object._clocks or {}
+  -- sharing the owner's _clocks destroys the watch along with the owner
+  watch = pd.Clock:new():register({_object = object._object, _clocks = object._clocks, tick = function()
+    local new = getter(self, subject)
+    if not on_select then watch:delay(50) end
+    if differs(new, value) then
+      value = new
+      object[method](object, new)
+    end
+  end}, "tick")
+  watch._on_select = on_select
+  if not on_select then watch:delay(50) end
+  return watch
+end
+
 -- patchable objects
 pd.Class = pd.Prototype:new()
 
@@ -518,8 +580,12 @@ function pd.Class:set_args(args)
   pd._set_args(self._object, args)
 end
 
+function pd.Class:canvas()
+  return pd._objectcanvas(self._object)
+end
+
 function pd.Class:canvas_realizedollar(s)
-  return pd._canvas_realizedollar(self._object, s)
+  return self:canvas():realize_dollar(s)
 end
 
 function pd.Class:signal_setmultiout(n, channelcount)

@@ -56,6 +56,8 @@ static int xxsys_hostfontsize(int fontsize, int zoom)
 }
 
 #define sys_hostfontsize xxsys_hostfontsize
+#define sys_zoomfontwidth(fontsize, zoom, worstcase) sys_fontwidth(fontsize)
+#define sys_zoomfontheight(fontsize, zoom, worstcase) sys_fontheight(fontsize)
 
 #endif
 
