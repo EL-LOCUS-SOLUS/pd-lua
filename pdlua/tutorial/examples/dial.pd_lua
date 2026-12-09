@@ -150,17 +150,17 @@ function dial:paint(g)
    local x, y = self:tip()
 
    -- standard object border, fill with bg color
-   g:set_color(table.unpack(pd.bg_color()))
+   g:set_color(pd.bg_color())
    g:fill_all()
 
    -- helper function to set a color value
    function set_color(x)
       if type(x) == "table" then
-	 g:set_color(table.unpack(x))
+	 g:set_color(x)
       elseif x == 0 then
-	 g:set_color(table.unpack(pd.bg_color()))
+	 g:set_color(pd.bg_color())
       elseif type(x) == "number" then
-	 g:set_color(table.unpack(pd.fg_color()))
+	 g:set_color(pd.fg_color())
       end
    end
 

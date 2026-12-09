@@ -140,11 +140,11 @@ end
 -- RGB table, or a legacy color id: 0 = default background, anything else = default foreground
 function circle:apply_color(g, color)
     if type(color) == "table" then
-        g:set_color(table.unpack(color))
+        g:set_color(color)
     elseif color == 0 then
-        g:set_color(table.unpack(pd.bg_color()))
+        g:set_color(pd.bg_color())
     elseif type(color) == "number" then
-        g:set_color(table.unpack(pd.fg_color()))
+        g:set_color(pd.fg_color())
     end
 end
 

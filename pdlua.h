@@ -92,6 +92,8 @@ typedef struct _pdlua_gfx
     struct pdlua_proxycanvas *proxycanvas;
 #else
     int current_layer;
+    int is_selected;
+    void(*pdlua_gfx_select)(void* o, int state);
     void(*plugdata_draw_callback)(void*, int, t_symbol*, int, t_atom*); // Callback to perform drawing in plugdata
     void(*pdlua_gfx_mouse_down)(void* o, int x, int y);
     void(*pdlua_gfx_mouse_up)(void* o, int x, int y);

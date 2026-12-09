@@ -106,9 +106,9 @@ function properties:updateletter(letter)
 end
 
 function properties:paint(g)
-   g:set_color(table.unpack(self.bgcolor))
+   g:set_color(self.bgcolor)
    g:fill_all()
 
-   g:set_color(table.unpack(self.fgcolor))
+   g:set_color(self.fgcolor)
    g:fill_rect(20, 20, 100, 100)
 end
