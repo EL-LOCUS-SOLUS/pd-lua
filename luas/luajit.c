@@ -67,6 +67,7 @@ static void preload_compat53(lua_State *L) {
 
 #ifdef PLUGDATA
 #define pdlua_instance_setup pdluajit_instance_setup
+#define pdlua_is_lua_object pdluajit_is_lua_object
 #endif
 
 #define LUA_FILE_EXTENSION ".pd_luajit"
