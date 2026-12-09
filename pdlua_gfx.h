@@ -276,6 +276,15 @@ static t_pdlua_gfx *pop_graphics_context(lua_State *L)
     return *ud;
 }
 
+// Replace an {r, g, b} or {r, g, b, a} table at idx with its values
+static void unpack_color(lua_State *L, int idx)
+{
+    if (!lua_istable(L, idx)) return;
+    lua_settop(L, idx);
+    for (int i = 1; i <= 4; i++) lua_rawgeti(L, idx, i);
+    lua_remove(L, idx);
+}
+
 // Register functions with Lua
 static const luaL_Reg gfx_lib[] = {
     {"set_size", set_size},
@@ -450,11 +459,7 @@ static int end_paint(lua_State *L) {
 }
 
 static int set_color(lua_State *L) {
-    if (lua_gettop(L) == 2) { // Single argument: parse as color ID instead of RGB
-        plugdata_draw_args(L, "lua_set_color", "f");
-        return 0;
-    }
-
+    unpack_color(L, 2);
     plugdata_draw_args(L, "lua_set_color", "fffF", 1.0);
     return 0;
 }
@@ -1111,6 +1116,7 @@ static int end_paint(lua_State *L) {
 
 static int set_color(lua_State *L) {
     t_pdlua_gfx *gfx = pop_graphics_context(L);
+    unpack_color(L, 1);
 
     int r = luaL_checknumber(L, 1);
     int g = luaL_checknumber(L, 2);

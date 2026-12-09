@@ -1172,12 +1172,12 @@ function dial:paint(g)
    local x, y = self:tip()
 
    -- standard object border, fill with bg color
-   g:set_color(table.unpack(pd.bg_color()))
+   g:set_color(pd.bg_color())
    g:fill_all()
 
    -- dial face
    g:fill_ellipse(2, 2, width - 4, height - 4)
-   g:set_color(table.unpack(pd.fg_color()))
+   g:set_color(pd.fg_color())
    -- dial border
    g:stroke_ellipse(2, 2, width - 4, height - 4, 4)
    -- center point
@@ -1187,9 +1187,9 @@ function dial:paint(g)
 end
 ~~~
 
-The existence of the  `paint` method tells Pd-Lua that this is a graphical object. As mentioned before, this method receives a graphics context `g` as argument. The graphics context is an internal data structure keeping track of the graphics state of the object, which is used to invoke all the graphics operations. The `set_color` method of the graphics context is used to set the color for all drawing operations; in the case of `fill` operations it fills the graphical element with the color, while in the case of `stroke` operations it draws its border. There's just one color value, so we need to set the desired fill color in case of `fill`, and the desired stroke color in case of `stroke` operations. The colors we use in this example come from `pd.bg_color()` and `pd.fg_color()`, which return the background and foreground colors of the current theme (usually white and black) as `{r, g, b}` tables; `table.unpack` turns such a table into the separate arguments that `set_color` expects. See [Theme colors](#theme-colors) below.
+The existence of the  `paint` method tells Pd-Lua that this is a graphical object. As mentioned before, this method receives a graphics context `g` as argument. The graphics context is an internal data structure keeping track of the graphics state of the object, which is used to invoke all the graphics operations. The `set_color` method of the graphics context is used to set the color for all drawing operations; in the case of `fill` operations it fills the graphical element with the color, while in the case of `stroke` operations it draws its border. There's just one color value, so we need to set the desired fill color in case of `fill`, and the desired stroke color in case of `stroke` operations. The colors we use in this example come from `pd.bg_color()` and `pd.fg_color()`, which return the background and foreground colors of the current theme (usually white and black) as `{r, g, b}` tables, which `set_color` accepts directly. See [Theme colors](#theme-colors) below.
 
-It is possible to choose other colors by calling `g:set_color(r, g, b)` with rgb color values instead, with each r, g, b value ranging from 0 to 255 (i.e., a byte value). For instance, the color "teal" would be specified as 0, 128, 128, the color "orange" as 255, 165, 0, "black" as 0, 0, 0, "white" as 255, 255, 255, etc. It's also possible to add a fourth *alpha* a.k.a. opacity value a, which is a floating point number in the range 0-1, where 0 means fully transparent, 1 fully opaque, and any value in between will blend in whatever is behind the graphical element to varying degrees. As of Pd-Lua 0.12.7, alpha values are fully supported in both plugdata and purr-data. Vanilla Pd can't blend colors, so there an alpha of 0 makes the element invisible, and any other alpha value draws it fully opaque.
+It is possible to choose other colors by calling `g:set_color(r, g, b)` or `g:set_color({r, g, b})` with rgb color values instead, with each r, g, b value ranging from 0 to 255 (i.e., a byte value). For instance, the color "teal" would be specified as 0, 128, 128, the color "orange" as 255, 165, 0, "black" as 0, 0, 0, "white" as 255, 255, 255, etc. It's also possible to add a fourth *alpha* a.k.a. opacity value a, as in `g:set_color(r, g, b, a)` or `g:set_color({r, g, b, a})`, which is a floating point number in the range 0-1, where 0 means fully transparent, 1 fully opaque, and any value in between will blend in whatever is behind the graphical element to varying degrees. As of Pd-Lua 0.12.7, alpha values are fully supported in both plugdata and purr-data. Vanilla Pd can't blend colors, so there an alpha of 0 makes the element invisible, and any other alpha value draws it fully opaque.
 
 Let's now take a closer look at the drawing operations themselves. We start out by filling the entire object rectangle, which is our drawing surface, with the theme's background color, using `g:fill_all()`. This operation is special in that it not only fills the entire object rectangle, but also creates a standard border rectangle around it, which takes on the selection color while the object is selected. If you skip this, you'll get an object without border, which may be useful at times.
 
@@ -1252,12 +1252,12 @@ function dial:paint(g)
    local x, y = self:tip()
 
    -- standard object border, fill with bg color
-   g:set_color(table.unpack(pd.bg_color()))
+   g:set_color(pd.bg_color())
    g:fill_all()
 
    -- dial face
    g:fill_ellipse(2, 2, width - 4, height - 4)
-   g:set_color(table.unpack(pd.fg_color()))
+   g:set_color(pd.fg_color())
    -- dial border
    g:stroke_ellipse(2, 2, width - 4, height - 4, 4)
    -- center point
@@ -1361,7 +1361,7 @@ Both Pd and plugdata support color themes, including dark ones. So instead of ha
 - `pd.sel_color()`: the color of selected objects
 - `pd.gop_color()`: the color of graph-on-parent frames
 
-Each of these returns an `{r, g, b}` table, which you pass to `set_color` with `table.unpack`, e.g., `g:set_color(table.unpack(pd.fg_color()))`. Call them in your paint method rather than storing the result in `initialize`, so that your object picks up theme changes.
+Each of these returns an `{r, g, b}` table, which you can pass straight to `set_color`, e.g., `g:set_color(pd.fg_color())`. Call them in your paint method rather than storing the result in `initialize`, so that your object picks up theme changes.
 
 #### SVG and images
 
@@ -1391,7 +1391,7 @@ For instance, a level meter might draw its scale in the first layer, and the bar
 ~~~lua
 function meter:paint(g)
    -- background and scale, only painted when everything is redrawn
-   g:set_color(table.unpack(pd.bg_color()))
+   g:set_color(pd.bg_color())
    g:fill_all()
    -- ... scale markings ...
 end
@@ -1811,7 +1811,7 @@ function foo:mouse_exit(x, y) end    -- mouse left the object
 
 -- Colors
 g:set_color(r, g, b, a=1)            -- color for subsequent drawing; r, g, b 0-255, alpha 0-1
--- e.g. g:set_color(table.unpack(pd.fg_color()))
+g:set_color({r, g, b, a=1})          -- same, with the color as a table, e.g. g:set_color(pd.fg_color())
 
 -- Shapes
 g:fill_all()                         -- fill the object box and draw the standard object border
