@@ -84,6 +84,8 @@ typedef struct _pdlua_gfx
     int repaint_first;
     int repaint_layer;
 #ifndef PURR_DATA
+    int current_layer;
+    unsigned char *layer_has_items;
     uint64_t *images;
     uint32_t *images_last_used;
     int num_images;

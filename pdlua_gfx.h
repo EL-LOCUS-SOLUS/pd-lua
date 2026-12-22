@@ -115,6 +115,7 @@ static void pdlua_gfx_free(t_pdlua_gfx *gfx) {
     freebytes(gfx->layer_tags, gfx->num_layers);
     if(gfx->transforms) freebytes(gfx->transforms, gfx->num_transforms * sizeof(gfx_transform));
 #ifndef PURR_DATA
+    if(gfx->layer_has_items) freebytes(gfx->layer_has_items, gfx->num_layers);
     for(int i = 0; i < gfx->num_images; i++)
     {
         char image_name[64];
@@ -823,6 +824,11 @@ static void pdlua_gfx_clear(t_pdlua *obj, int layer, int removed) {
 #ifndef PURR_DATA
 
     if(layer < gfx->num_layers) {
+        if(layer == -1) {
+            if(gfx->num_layers) memset(gfx->layer_has_items, 0, gfx->num_layers);
+        } else {
+            gfx->layer_has_items[layer] = 0;
+        }
         pdgui_vmess(0, "crs", cnv, "delete", layer == -1 ? gfx->object_tag : gfx->layer_tags[layer]);
     }
 
@@ -892,6 +898,7 @@ static void gfx_displace(t_pdlua *x, t_glist *glist, int dx, int dy)
 static const char *register_drawing(t_pdlua_gfx *gfx)
 {
 #ifndef PURR_DATA
+    gfx->layer_has_items[gfx->current_layer] = 1;
     return gfx->current_layer_tag;
 #else
     generate_random_id(gfx->current_item_tag, 64);
@@ -904,6 +911,7 @@ static int gfx_initialize(t_pdlua *obj)
     t_pdlua_gfx *gfx = &obj->gfx;
 
 #ifndef PURR_DATA
+    gfx->layer_has_items = NULL;
     snprintf(gfx->object_tag, 128, ".x%lx", (long)obj);
     gfx->object_tag[127] = '\0';
 #else // PURR_DATA
@@ -993,6 +1001,8 @@ static int start_paint(lua_State *L) {
             else
                 gfx->layer_tags = getbytes(sizeof(char*));
 
+            gfx->layer_has_items = resizebytes(gfx->layer_has_items, gfx->num_layers, new_num_layers);
+            gfx->layer_has_items[layer] = 0;
             gfx->layer_tags[layer] = getbytes(64);
             snprintf(gfx->layer_tags[layer], 64, ".l%i%lx", layer, (long)obj);
             gfx->num_layers = new_num_layers;
@@ -1026,6 +1036,7 @@ static int start_paint(lua_State *L) {
         luaL_setmetatable(L, "GraphicsContext");
 
 #ifndef PURR_DATA
+        gfx->current_layer = layer;
         // clear anything that was painted before
         if(strlen(gfx->object_tag)) pdlua_gfx_clear(obj, layer, 0);
 
@@ -1099,12 +1110,18 @@ static int end_paint(lua_State *L) {
         // Move everything to below the order marker, to make sure redrawn stuff isn't always on top
         pdgui_vmess(0, "crss", cnv, "lower", gfx->object_tag, gfx->order_tag);
 
-        if(layer == 0 && gfx->num_layers > 1)
-        {
-            if(layer < gfx->num_layers) pdgui_vmess(0, "crss", cnv, "lower", gfx->current_layer_tag, gfx->layer_tags[layer + 1]);
-        }
-        else if(layer != 0) {
-            pdgui_vmess(0, "crss", cnv, "raise", gfx->current_layer_tag, gfx->layer_tags[layer - 1]);
+        // Empty layers have no Tk tag. Stack relative to the nearest populated layer.
+        if(gfx->layer_has_items[layer]) {
+            int i = layer - 1;
+            while(i >= 0 && !gfx->layer_has_items[i]) i--;
+            if(i >= 0) {
+                pdgui_vmess(0, "crss", cnv, "raise", gfx->current_layer_tag, gfx->layer_tags[i]);
+            } else {
+                i = layer + 1;
+                while(i < gfx->num_layers && !gfx->layer_has_items[i]) i++;
+                if(i < gfx->num_layers)
+                    pdgui_vmess(0, "crss", cnv, "lower", gfx->current_layer_tag, gfx->layer_tags[i]);
+            }
         }
     }
     if(layer == 0) gfx->paint_generation++; // Currently, image cleanup only happens on a full repaint. This could be improved
